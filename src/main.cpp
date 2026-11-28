@@ -84,6 +84,9 @@ static constexpr unsigned char benchmarks_js[] = {
 static constexpr unsigned char benchmarks_data[] = {
 #embed "../web/benchmarks/data.json"
 };
+static constexpr unsigned char readiness_html[] = {
+#embed "../src/hashed/production-readiness/index.html"
+};
 
 // A browser navigation asks for HTML. Other 404s (a missing favicon, curl with
 // no Accept) keep crocket's problem+json body.
@@ -202,6 +205,7 @@ files site_files() {
       asset("benchmarks/bench.css", benchmarks_css),
       asset("benchmarks/render.js", benchmarks_js),
       asset("benchmarks/data.json", benchmarks_data),
+      asset("production-readiness/index.html", readiness_html),
   };
   // HTML stays no-cache (and nested guide HTML misses these globs, so it
   // gets the files default, which is also no-cache). CSS and JS stay
@@ -214,6 +218,7 @@ files site_files() {
       {"benchmarks/*.css", "public, max-age=3600"},
       {"benchmarks/*.js", "public, max-age=3600"},
       {"benchmarks/*.json", "no-cache"},
+      {"production-readiness/*.html", "no-cache"},
       {"*.css", "public, max-age=3600"},
       {"*.js", "public, max-age=3600"},
       {"*.svg", "public, max-age=86400"},
@@ -223,6 +228,7 @@ files site_files() {
       {"*.html", {{"content-security-policy", kCsp}}},
       {"ai/*.html", {{"content-security-policy", kCsp}}},
       {"benchmarks/*.html", {{"content-security-policy", kCsp}}},
+      {"production-readiness/*.html", {{"content-security-policy", kCsp}}},
   };
   // Nested guide pages need their own globs: * does not cross '/'.
   site_assets::add_guide(web.assets, web.headers, kCsp);
