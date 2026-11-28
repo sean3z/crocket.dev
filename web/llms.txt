@@ -6,6 +6,7 @@ The current release is @release@. GCC 16.2 is fully supported. See [compiler sup
 
 ## Docs
 
+- [Production readiness](https://crocket.dev/production-readiness/): What's in the box today, and how to report a vulnerability.
 - [Full guide](https://crocket.dev/llms-full.txt): Every v0.5 chapter, in order, as markdown.
 - [Introduction](https://crocket.dev/guide/v0.5/): Handlers are functions, routes are annotations, and h2o is the wire.
 - [Quickstart](https://crocket.dev/guide/v0.5/quickstart/): Build a hello route against the @release@ tag.

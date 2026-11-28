@@ -6,3 +6,4 @@ src/guide_assets.cpp
 src/hashed/
 src/preview/
 web/guide/
+web/production-readiness/
