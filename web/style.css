@@ -184,6 +184,29 @@ a:visited { color: var(--accent); }
 
 .nav a:hover:visited { color: var(--accent); }
 
+.nav-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.nav a.nav-github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline: -0.45rem;
+}
+
+.nav a.nav-github svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  display: block;
+  fill: currentColor;
+}
+
+
 #theme {
   font: inherit;
   font-size: 0.95rem;
