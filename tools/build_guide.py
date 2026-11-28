@@ -1074,7 +1074,7 @@ def require_og_image():
 
 
 def site_nav(current=None):
-    """Shared site nav for generated pages, matching the site nav. Hand-written HTML keeps its own copy."""
+    """Shared site nav for generated pages. Hand-written HTML keeps its own copy."""
     guide_current = ' aria-current="page"' if current == "/guide/" else ""
     readiness_current = ' aria-current="page"' if current == "/production-readiness/" else ""
     nav = f"""<a href="/#features">Features</a>
