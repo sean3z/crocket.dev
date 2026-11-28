@@ -14,7 +14,9 @@
     if (!btn) return;
     var dark = theme === "dark";
     btn.setAttribute("aria-pressed", dark ? "true" : "false");
-    btn.textContent = dark ? "Light mode" : "Dark mode";
+    var label = dark ? "Switch to light mode" : "Switch to dark mode";
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
   }
 
   var stored = null;

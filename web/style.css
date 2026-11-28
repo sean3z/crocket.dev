@@ -184,19 +184,66 @@ a:visited { color: var(--accent); }
 
 .nav a:hover:visited { color: var(--accent); }
 
+.nav-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.nav a.nav-github {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline: -0.45rem;
+}
+
+.nav a.nav-github svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  display: block;
+  fill: currentColor;
+}
+
+
 #theme {
-  font: inherit;
-  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin-inline: -0.45rem;
+  padding: 0;
   color: var(--ink);
   background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  min-height: 2.75rem;
-  padding: 0 0.9rem;
+  border: 0;
   cursor: pointer;
 }
 
-#theme:hover { border-color: var(--accent); }
+#theme:hover { color: var(--accent); }
+
+#theme:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#theme .theme-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  display: block;
+  fill: currentColor;
+}
+
+#theme .theme-icon-sun { display: none; }
+
+:root[data-theme="dark"] #theme .theme-icon-moon { display: none; }
+:root[data-theme="dark"] #theme .theme-icon-sun { display: block; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #theme .theme-icon-moon { display: none; }
+  :root:not([data-theme="light"]) #theme .theme-icon-sun { display: block; }
+}
 
 .hero { padding-block: clamp(2.5rem, 7vw, 5rem) 2rem; }
 

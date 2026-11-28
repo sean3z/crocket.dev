@@ -4,6 +4,7 @@
 Syntax highlighting is done here. The pages ship no inline script or style.
 """
 
+import datetime
 import hashlib
 import html
 import json
@@ -15,6 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = ROOT / "guide" / "v0.5"
+READINESS_MD = ROOT / "pages" / "production-readiness.md"
 WEB = ROOT / "web" / "guide"
 CPP = ROOT / "src" / "guide_assets.cpp"
 HASHED = ROOT / "src" / "hashed"
@@ -388,15 +390,32 @@ def highlight_json(code):
     return "".join(out)
 
 
+INLINE_TOKEN = re.compile(
+    r"\[`([^`]+)`\]\(([^)\s]+)\)|\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`"
+)
+
+
 def inline(text):
-    parts = re.split(r"(`[^`]*`)", text)
-    rendered = []
-    for part in parts:
-        if part.startswith("`") and part.endswith("`") and len(part) >= 2:
-            rendered.append(f"<code>{esc(part[1:-1])}</code>")
-            continue
-        rendered.append(inline_rich(part))
-    return "".join(rendered)
+    """Render inline markdown. Links are matched before code spans so that
+    [`cmake/h2o.cmake`](url) stays a link with a code label.
+    """
+    out = []
+    pos = 0
+    for match in INLINE_TOKEN.finditer(text):
+        if match.start() > pos:
+            out.append(inline_rich(text[pos:match.start()]))
+        if match.group(1) is not None:
+            out.append(
+                f'<a href="{esc(match.group(2))}"><code>{esc(match.group(1))}</code></a>'
+            )
+        elif match.group(3) is not None:
+            out.append(f'<a href="{esc(match.group(4))}">{inline_rich(match.group(3))}</a>')
+        else:
+            out.append(f"<code>{esc(match.group(5))}</code>")
+        pos = match.end()
+    if pos < len(text):
+        out.append(inline_rich(text[pos:]))
+    return "".join(out)
 
 
 def inline_rich(text):
@@ -967,6 +986,7 @@ def public_pages():
         (f"{SITE_ORIGIN}/", ROOT / "web" / "index.html"),
         (f"{SITE_ORIGIN}/ai/", ROOT / "web" / "ai" / "index.html"),
         (f"{SITE_ORIGIN}/benchmarks/", ROOT / "web" / "benchmarks" / "index.html"),
+        (f"{SITE_ORIGIN}/production-readiness/", READINESS_MD),
     ]
     for slug, _nav, filename in CHAPTERS:
         pages.append((SITE_ORIGIN + chapter_href(slug), GUIDE / filename))
@@ -991,6 +1011,8 @@ def write_sitemap():
     ]
     for url, source in public_pages():
         last = git_lastmod(source) or previous.get(url)
+        if not last and source.is_file():
+            last = datetime.date.today().isoformat()
         lines.append("  <url>")
         lines.append(f"    <loc>{esc(url)}</loc>")
         if last:
@@ -1050,6 +1072,98 @@ def require_og_image():
         sys.exit(f"{OG_PNG} is {width}x{height}, expected 1200x630")
 
 
+
+GITHUB_MARK = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" '
+    'fill="currentColor" aria-hidden="true">'
+    '<path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 '
+    '0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.87-.31-1.59'
+    '-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36'
+    '.09-2 .27-1.53-1.04-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 '
+    '0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83'
+    '-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 '
+    '1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>'
+)
+
+
+def site_nav(current=None, features_href="/#features"):
+    """Shared site nav for generated pages. Hand-written HTML keeps its own copy."""
+    items = [
+        (features_href, "Features"),
+        ("/guide/", "Guide"),
+        ("/production-readiness/", "Production readiness"),
+        ("/ai/", "AI"),
+        ("/benchmarks/", "Benchmarks"),
+    ]
+    links = []
+    for href, label in items:
+        current_attr = ' aria-current="page"' if current == href else ""
+        links.append(f'<a href="{esc(href)}"{current_attr}>{esc(label)}</a>')
+    release_href = f"https://github.com/sean3z/crocket/releases/tag/{RELEASE}"
+    links.append(
+        '<span class="nav-end">'
+        f'<a href="{esc(release_href)}">{esc(RELEASE)}</a>'
+        '<a class="nav-github" href="https://github.com/sean3z/crocket" '
+        f'aria-label="GitHub" title="GitHub">{GITHUB_MARK}</a>'
+        "</span>"
+    )
+    return "\n        ".join(links) + """
+        <button type="button" id="theme" aria-pressed="false" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="theme-icon theme-icon-moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z"/></svg><svg class="theme-icon theme-icon-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2.25a.75.75 0 0 1 .75.75v2.25a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM7.5 12a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM18.894 6.166a.75.75 0 0 0-1.06-1.06l-1.591 1.59a.75.75 0 1 0 1.06 1.061l1.591-1.59ZM21.75 12a.75.75 0 0 1-.75.75h-2.25a.75.75 0 0 1 0-1.5H21a.75.75 0 0 1 .75.75ZM17.834 18.894a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 1 0-1.061 1.06l1.59 1.591ZM12 18a.75.75 0 0 1 .75.75V21a.75.75 0 0 1-1.5 0v-2.25A.75.75 0 0 1 12 18ZM7.758 17.303a.75.75 0 0 0-1.061-1.06l-1.591 1.59a.75.75 0 0 0 1.06 1.061l1.591-1.59ZM6 12a.75.75 0 0 1-.75.75H3a.75.75 0 0 1 0-1.5h2.25A.75.75 0 0 1 6 12ZM6.697 7.757a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 0 0-1.061 1.06l1.59 1.591Z"/></svg></button>"""
+
+
+def render_readiness(title, body, canonical, description):
+    """Standalone article chrome, same header and footer as the other site pages."""
+    nav = site_nav(current="/production-readiness/")
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{esc(title)}, crocket</title>
+  <meta name="description" content="{esc(description)}">
+  <meta name="theme-color" content="#f4f0e6">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="canonical" href="{esc(canonical)}">
+{social_meta(f"{title}, crocket", description, canonical)}
+  <link rel="stylesheet" href="/style.css">
+  <link rel="alternate" type="text/plain" href="/llms.txt">
+  <script src="/theme.js"></script>
+{UMAMI_TAG}
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap top">
+      <a class="brand" href="/">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path class="arc" d="M6 23c5.5-11 11-12 20-6"/>
+          <circle class="dot" cx="25" cy="16.2" r="2.1"/>
+        </svg>
+        crocket
+      </a>
+      <nav class="nav" aria-label="Site">
+        {nav}
+      </nav>
+    </div>
+  </header>
+  <main id="content">
+    <article class="section">
+      <div class="wrap prose">
+        <h1>{inline(title)}</h1>
+        {body}
+      </div>
+    </article>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Served by crocket. <a href="/llms.txt">llms.txt</a> for assistants. <a href="https://github.com/sean3z/crocket/blob/{RELEASE}/LICENSE">MIT</a> · Built with ❤️ and a little AI help</p>
+    </div>
+  </footer>
+</body>
+</html>
+"""
+
+
 def render_page(title, body, toc, chapters, index, edit_path, canonical, description):
     side_links = []
     for i, (slug, nav, _fn) in enumerate(chapters):
@@ -1100,14 +1214,7 @@ def render_page(title, body, toc, chapters, index, edit_path, canonical, descrip
         crocket
       </a>
       <nav class="nav" aria-label="Site">
-        <a href="/#features">Features</a>
-        <a href="/guide/" aria-current="page">Guide</a>
-        <a href="/ai/">AI</a>
-        <a href="/benchmarks/">Benchmarks</a>
-        <a href="https://github.com/sean3z/crocket/releases/tag/{RELEASE}">{RELEASE}</a>
-        <a href="https://todo.crocket.dev">Demo</a>
-        <a href="https://github.com/sean3z/crocket">GitHub</a>
-        <button type="button" id="theme" aria-pressed="false">Dark mode</button>
+        {site_nav(current="/guide/")}
       </nav>
     </div>
   </header>
@@ -1319,6 +1426,30 @@ def check_llms_links():
                 broken.append(f"{name}: missing {href}")
     return broken
 
+def write_readiness():
+    """Render pages/production-readiness.md into the site tree and a hashed copy."""
+    if not READINESS_MD.is_file():
+        sys.exit("missing pages/production-readiness.md")
+    md = READINESS_MD.read_text(encoding="utf-8")
+    title, body, _toc, _ids = render_blocks(parse(md))
+    if not title:
+        sys.exit("production-readiness.md needs an h1")
+    description = first_plain_paragraph(body)
+    if not description:
+        sys.exit("production-readiness.md needs a lead paragraph for the page description")
+    canonical = f"{SITE_ORIGIN}/production-readiness/"
+    page = bust_assets(
+        render_readiness(title, body, canonical, description),
+        asset_versions(),
+    )
+    out = ROOT / "web" / "production-readiness" / "index.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    hashed = HASHED / "production-readiness" / "index.html"
+    hashed.parent.mkdir(parents=True, exist_ok=True)
+    hashed.write_text(page, encoding="utf-8")
+    return page, out
+
 
 def main():
     require_og_image()
@@ -1356,6 +1487,8 @@ def main():
             home.write_text(page, encoding="utf-8")
             pages[home] = page
             assets.append(("guide/index.html", "../web/guide/index.html"))
+    readiness_html, readiness_out = write_readiness()
+    pages[readiness_out] = readiness_html
     write_cpp(assets)
     for static_page in (
         ROOT / "web" / "ai" / "index.html",
@@ -1405,6 +1538,9 @@ def main():
     write_sitemap()
     write_preview()
     social_paths = list(pages.keys()) + [dest for _src, dest in hashed_pages.items()]
+    hashed_readiness = HASHED / "production-readiness" / "index.html"
+    if hashed_readiness not in social_paths:
+        social_paths.append(hashed_readiness)
     social_problems = check_social(social_paths)
     if social_problems:
         sys.exit("share tags missing:\n" + "\n".join(social_problems))
@@ -1449,7 +1585,12 @@ def audit_release():
         "main " + "branch",
         "ships " + "in",
     )
-    generated_roots = (WEB, HASHED, PREVIEW)
+    generated_roots = (
+        WEB,
+        HASHED,
+        PREVIEW,
+        ROOT / "web" / "production-readiness",
+    )
     # Measured crocket builds, plus the npm package that happens to share a number.
     # Copies under src/hashed and src/preview keep those same chart labels.
     literal_ok_files = {
