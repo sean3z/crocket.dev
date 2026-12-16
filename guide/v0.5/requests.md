@@ -110,6 +110,35 @@ By default, JSON names are the member names. A member is required unless it is `
 
 Reading is strict. UTF-8 is checked. Duplicate keys are 422 `json.duplicate_key`, including keys a struct ignores. Nesting is limited to 64, strings to 1 MiB, object members to 1024, and array elements to 100,000. An integer that doesn't fit the member's type is an error, not a rounded number. `std::uint64_t` keeps all 64 bits.
 
+Say a webhook sends more than you need, and your struct declares only the fields you want. The extra fields are ignored, and the request still decodes:
+
+```json
+{"id": "evt_42", "type": "invoice.paid", "amount": 4200, "currency": "usd", "livemode": true}
+```
+
+```cpp
+struct Event {
+  std::string id;
+  std::string type;
+};
+
+[[= http::post("/webhooks")]]
+auto webhook(Json<Event>) -> NoContent {
+  return {};
+}
+```
+
+To reject extra fields instead, put `[[= json::deny_unknown_fields]]` on the struct. A field `Event` doesn't declare is then 422 `json.unknown_field`.
+
+```cpp
+struct [[= json::deny_unknown_fields]] Event {
+  std::string id;
+  std::string type;
+};
+```
+
+Ignoring a field doesn't skip checking it. The whole body is still read strictly, so invalid JSON or UTF-8, a repeated key, or a value past the limits is a 422 even when the problem is in a field you don't use. To turn the check on for every struct, see [Configuration](/guide/v0.5/configuration/#json) for `Config::json.deny_unknown_fields`.
+
 Annotations change the defaults when you need them: `json::rename`, `json::rename_all`, `json::deny_unknown_fields`, `json::omit_null`, `json::as_string`, `json::unix_seconds`, `json::unix_millis`, and `json::tag` for a variant. Validation annotations (`json::email`, `json::min`, `json::max`, `json::min_len`, `json::max_len`, `json::pattern`) collect every failure into one 422 `json.validation`. `json::pattern` is compiled with the program, matches in linear time, and has no backreferences or lookaround.
 
 `[[= json::from_path]]` on a member fills it from the URL instead of the body, so one struct can serve create and update. The id is `readOnly` in OpenAPI.

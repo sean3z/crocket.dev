@@ -43,6 +43,19 @@ Every resource a client can make the server hold has a bound. Past it, the reque
 
 `max_connections_per_ip` is off by default because, behind a load balancer, every connection comes from the balancer. Set it when clients connect directly. h2o also closes a connection that takes more than 10 seconds to send its headers, or that sits idle on HTTP/2 for 10 seconds (GOAWAY).
 
+## JSON
+
+| Option | Default | Effect |
+|---|---|---|
+| `json.deny_unknown_fields` | `false` | `true` makes a field the struct doesn't declare 422 `json.unknown_field`, for every `Json<T>` body, as if every struct had `[[= json::deny_unknown_fields]]` |
+
+By default, unknown fields are ignored. A struct can turn the check on for itself with `json::deny_unknown_fields`; see [Requests](/guide/v0.5/requests/#json). The option is set in code; no environment variable sets it.
+
+```cpp
+Config cfg;
+cfg.json.deny_unknown_fields = true;
+```
+
 ## Dev profile
 
 `CROCKET_PROFILE=dev` selects `Config::dev()`. Unset or `release` uses the release defaults. The dev profile binds `127.0.0.1` when the host is empty, prints every route, turns on `GET /__routes`, puts error detail in the body, uses a one-hour deadline, and drains in one second. Its logs are readable lines. Release logs are structured. `allowed_hosts` in the dev profile also accepts `localhost`, `127.0.0.1`, and `::1`.
