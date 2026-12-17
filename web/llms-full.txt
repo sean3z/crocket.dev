@@ -276,7 +276,7 @@ Adaptive placement is on by default. A plain route moves onto the event loops af
 
 A handler on the event loop skips the handoff to a worker and back, so it's the fastest kind. While a `Task` waits on a `co_await`, the loop keeps serving other connections. The cost is that blocking a loop stalls every connection on it, which is why a `Task` must await instead of block. A task that holds its loop for more than 10 ms is named once in a `warn` log line, so a synchronous call that slipped in gets found.
 
-Adaptive placement gives plain functions the same speedup without rewriting them as `Task`. Both moves are logged, and a route that takes `State<Pool<T>>` never moves, because a pool checkout is quick until the pool runs dry.
+Adaptive placement gives plain functions the same speedup without rewriting them as `Task`. Both moves are logged, and a route that takes `State<Pool<T>>` never moves, because a [pool](/guide/v0.5/state/#pools) checkout is quick until the pool runs dry.
 
 ## When things fail
 
@@ -476,6 +476,65 @@ The default algorithms are RS256, ES256, and EdDSA. `none` is rejected. HS256, H
 
 `CROCKET_AUTH=ON` fails configure when the client is off. With both options left on `AUTO`, turning the client off turns auth off.
 
+## Deadlines
+
+Every request has a deadline, `timeouts.request`. The default is 30 seconds (`CROCKET_REQUEST_TIMEOUT`). The dev profile uses an hour. The clock starts when the request arrives. A gRPC `grpc-timeout` header can only shorten it. See [gRPC](/guide/v0.5/grpc/#errors-and-deadlines).
+
+`Deadline` is an extractor, so a handler takes it as a parameter. It never fails. `at` is the absolute time. `stop` is a `std::stop_token`. The token fires when the deadline passes, when the client disconnects (an HTTP/2 stream reset included), or during shutdown for a request that is still open. `expired()` is true when the token has fired or `at` is already past. `remaining()` is the time left, or zero.
+
+The example sets the deadline to 200 ms so these routes hit it. `CROCKET_REQUEST_TIMEOUT` is the same setting.
+
+```cpp
+#include <crocket/crocket.hpp>
+
+#include <chrono>
+#include <string>
+#include <thread>
+
+using namespace crocket;
+using namespace std::chrono_literals;
+
+namespace api {
+
+[[= http::get("/block")]]
+auto block() -> std::string {
+  std::this_thread::sleep_for(2s);
+  return "finished\n";
+}
+
+[[= http::get("/slow")]]
+auto slow(Deadline d) -> std::string {
+  while (!d.expired()) std::this_thread::sleep_for(10ms);
+  return "stopped\n";
+}
+
+[[= http::get("/nap")]]
+auto nap(Deadline d) -> Task<std::string> {
+  co_await sleep_for(1s);
+  co_return d.expired() ? std::string("canceled\n") : std::string("napped\n");
+}
+
+}  // namespace api
+
+auto main() -> int {
+  Config cfg = Config::from_env();
+  cfg.timeouts.request = 200ms;
+  return build(cfg)
+      .mount("/", reflect_routes<^^api>())
+      .launch();
+}
+```
+
+`block` ignores the deadline. The client still gets 504 `deadline.exceeded` when the timer fires, and the worker stays busy until `block` returns. `slow` polls `expired()` and returns once the request is canceled, which frees the worker. `nap` waits with `sleep_for`. That wait ends early on the same token, and the task checks `expired()` afterwards. `callback<T>` waits until `resolve` is called. It throws if every `Resolve` is destroyed without a value.
+
+The 504 body is the usual problem document, with `code` `deadline.exceeded`. It goes out while the handler may still be running. The handler's later return is discarded. That return still passes through `on_response`, so the request id is on two log lines: the 504, and the outcome that was discarded. A worker still inside the handler after the deadline counts in `crocket_workers_stuck`. When the handler returns, a warning names the route and how late it was.
+
+The 504 is labeled with the route the request was headed for, including one answered before routing finished. `crocket_http_requests_total` counts it under that route template and status `504`. A path that matches no route is labeled `route="<unmatched>"`.
+
+A request still waiting for a worker when its deadline passes, or when its client goes away, is dropped there. Its handler never runs. `crocket_requests_abandoned_total` counts those.
+
+`Pool::checkout` waits on the same token, until the deadline or `max_wait`, whichever is sooner. See [Pools](/guide/v0.5/state/#pools).
+
 
 # Responses
 
@@ -537,10 +596,11 @@ auto report(std::uint64_t id, State<Store> store) -> Cacheable<std::string> {
 
 ## Static files
 
-`.mount(prefix, files{...})` serves a directory, or bytes embedded with `#embed`, under that URL prefix. Routes match before files, whichever you mount first, so a handler never waits on the filesystem. A miss is the ordinary 404. That is how `/` can serve a frontend next to an API without swallowing `/healthz`.
+`.mount(prefix, files{...})` serves a directory, or bytes embedded with `#embed`, under that URL prefix. Routes match before files, whichever you mount first, so a handler never waits on the filesystem. A path no route claims and no file covers is the ordinary 404, unless that mount sets `fallthrough`. That is how `/` can serve a frontend next to an API without swallowing `/healthz`.
 
+The mount's first argument is the URL prefix. `/static` matches `/static` and `/static/...`. `/staticfile` is a different path. When several mounts match, the longest prefix is tried first. A route at the same path wins even when the files were mounted first.
 
-A directory on disk is the shortest version. `root` is opened once at ignite, and every request reads relative to it:
+A directory on disk is the shortest version. `root` is opened once at ignite and held for the life of the process. A file added inside it shows up on the next request. Replacing the directory itself, by removing it and creating another at the same path, does not retarget the server. Set one of `root` and `assets`. Setting both fails ignite, and so does setting neither.
 
 ```cpp
 .mount("/", files{
@@ -550,7 +610,16 @@ A directory on disk is the shortest version. `root` is opened once at ignite, an
               {"assets/*", "public, max-age=31536000, immutable"}}})
 ```
 
-`precompressed` serves a sibling `app.js.br` or `app.js.gz` when the client accepts it, so you compress once at build time. Edits to a file show up without a restart.
+`precompressed` is off by default. When it is on, a sibling `app.js.br` is served before `app.js.gz` when `Accept-Encoding` allows it, so you compress once at build time. `q=0` rejects that coding. A missing `Accept-Encoding` stays uncompressed. The response keeps the original file's `Content-Type`, sets `Content-Encoding`, and sets `Vary: Accept-Encoding`, including on the uncompressed response from that mount. Each encoding has its own ETag, with `-br` or `-gzip` inserted before the closing quote, so `If-None-Match` for the plain file does not match the encoded one. A compressed response is sent whole, status 200, with no `Accept-Ranges`. An uncompressed response from the same mount still honors one range. Edits to a file show up without a restart.
+
+`fallthrough` is off by default. A missing file is then a 404, and a later mount is not tried. With it on, the next files mount whose prefix matches is tried, longest prefix first. The next mount sees the original path, so a `/` mount looks up `app/missing.js` under its own root when `/app` fell through.
+
+```cpp
+.mount("/app", files{.root = "app", .fallthrough = true})
+.mount("/", files{.root = "public"})
+```
+
+A dotfile, a `..` segment, or a decoded name that is not a single component stops the search. The response is 404.
 
 Embedding puts the frontend inside the binary instead, so there's nothing to copy next to it when you ship:
 
@@ -570,14 +639,20 @@ static constexpr unsigned char index_html[] = {
 
 A few fields you'll use immediately:
 
-- `index` defaults to `index.html`. A directory URL that ends in `/` serves it. Without the slash the response is 308 to the path with a slash.
+- `index` defaults to `index.html`. A directory URL that ends in `/` serves it. Without the slash the response is 308 to the path with a slash, and that 308 carries `cache_control`. An empty `index` means a directory is not a file.
+- `cache_control` is the `Cache-Control` used when no `.cache` rule matches. Empty means `no-cache`.
 - `*` in a cache or header glob matches any run of characters except `/`. `*.html` matches `index.html` and not `dir/index.html`. The first matching rule wins.
-- `.headers` replaces a header Shield would have set, for files that match the glob. Shield's default content security policy is `default-src 'none'`, which blocks a page from loading its own scripts and styles. Set a policy the page can live with.
+- `.headers` sets those fields on the file response, not on a directory redirect. The first matching rule wins. Shield leaves a header the response already carries, so a rule replaces Shield's content security policy for files that match. Shield's default is `default-src 'none'`, which blocks a page from loading its own scripts and styles. Set a policy the page can live with.
 - Dotfiles are hidden unless `.dotfiles` is set. A symlink is followed only when the target stays inside the root. `%2e%2e%2f` is a miss.
 - `max_bytes` defaults to 32 MiB. A larger file on disk is 500 `static.too_large`. A larger embedded asset fails ignite.
-- `.spa` serves the index for a GET or HEAD that missed and whose last segment has no dot. A missing `app.js` stays a 404. Routes, including `/healthz`, still win.
+- `.spa` serves the index for a GET or HEAD that missed and whose last segment has no dot. A missing `app.js` stays a 404. Routes, including `/healthz`, still win. `spa` needs the index to exist at ignite.
+- `.types` adds or replaces a content type by extension, with no leading dot (`{{"weba", "audio/webm"}}`). The built-in table covers the usual web types. Text types include `charset=utf-8`. `application/json` has no charset, matching crocket's other JSON responses. An unknown extension, or a file with no extension, is `application/octet-stream`.
 
-Embedded files send a strong ETag and no `Last-Modified`. Disk files send an ETag of size and mtime, and `Last-Modified`. `If-None-Match` and `If-Modified-Since` answer 304. One `Range` is 206. `HEAD` never sends a body.
+Small disk files are kept in memory so a repeat hit can stay on the event loop. `memory` is on outside the dev profile. `memory_file` is the largest file it holds (256 KiB) and `memory_bytes` is the cap for the whole mount (8 MiB). The key is the path relative to the mount, plus the encoding, so a `.br` sibling is a different entry from the plain file. A hit newer than `memory_revalidate` (1 second) is served with no syscall. After that, one `fstat` compares size and mtime. A match keeps the cached bytes. A change or a delete drops the entry. Inside that window a changed or deleted file can still be served. `memory_revalidate` of 0 checks on every request. A write that changes neither size nor mtime is the same file, which is also what the ETag means. The dev profile ignores these fields and reads the disk on every request, including `HEAD`, then drops the body.
+
+A disk open runs on a worker, so a slow disk stays off the event loop. A fresh memory hit stays on the loop, and so does an embedded file. Logs and metrics label the mount as `/{path}` or `/static/{path}`.
+
+Embedded files send a strong ETag, the same hash crocket generates for other bodies, and no `Last-Modified`. Disk files send an ETag of size and mtime, with nanoseconds, and `Last-Modified`. `If-None-Match` and `If-Modified-Since` answer 304. Outside the dev profile that decision uses the size and mtime from `fstat`: the body is not read, and a compressed sibling is not opened. One `Range` is 206 once the file fits in `max_bytes`. Several ranges in one request get the whole file. `HEAD` sends no body. Outside dev, `Content-Length` comes from the stat and the file is not read. In dev, `HEAD` still reads the file, then drops the body, so `Content-Length`, `ETag`, and `Last-Modified` match that read. An ETag built from size and mtime stays the same when the bytes change without either of those changing.
 
 h2o's own file handler is not used. It can't serve embedded bytes, and that code stays out of the binary.
 
@@ -600,6 +675,57 @@ Ignite also rejects conflicting routes and anything a fairing's `on_ignite` flag
 Managed state is destroyed in reverse `manage` order at shutdown, after requests have drained. A type with `bool ready() const` is part of `/readyz`. While it returns false, `/readyz` is 503 `not_ready`.
 
 `State<T>` is never a request-time failure. If the program is serving, the value is there.
+
+## Pools
+
+`Pool<T>` is a fixed set of values you construct and reuse: connections, clients, or anything else that is movable. You manage one and take `State<Pool<T>>` on the route. The Postgres pool is one of these. `db::Pool` holds its connections in a `Pool`, and a handler takes `Db&` instead of checking one out. For a resource of your own, check it out in the handler.
+
+```cpp
+#include <crocket/crocket.hpp>
+
+#include <chrono>
+#include <expected>
+
+using namespace crocket;
+using namespace std::chrono_literals;
+
+namespace api {
+
+struct Slot {
+  int value;
+};
+
+[[= http::get("/slot")]]
+auto slot(State<Pool<Slot>> pool, Deadline d) -> Result<Slot> {
+  auto held = pool->checkout(d);
+  if (!held) return std::unexpected(held.error());
+  return **held;
+}
+
+}  // namespace api
+
+auto main() -> int {
+  return build(Config::from_env())
+      .manage(Pool<api::Slot>(2, [] { return api::Slot{.value = 1}; }, {.max_wait = 2s}))
+      .mount("/", reflect_routes<^^api>())
+      .launch();
+}
+```
+
+`checkout` waits until a value is free. The wait ends at the request's deadline or at `max_wait`, whichever is sooner. The token on `Deadline` ends it early when the client disconnects. The failure is 503 `db.busy`, or whatever `busy_code` you set, and the problem document's `detail` is `service busy, try again`. The dev profile also sends `debug`: `pool wait canceled` when the token fired, and `pool wait timed out` when the wait ran out.
+
+The `Lease` hands the value back when it is destroyed. `*` and `->` reach it. `size` is how many were constructed. `available` is how many are idle. `ready()` checks one out within `ready_wait` (250 ms) and runs `health` when you set it. A managed pool is part of `/readyz` because `ready()` is there. While it returns false, `/readyz` is 503 `not_ready`.
+
+A route that takes `State<Pool<T>>` stays on a worker. A checkout is quick until the pool runs dry, and a dry pool would block an event loop. The same flag, `crocket_may_block`, is how a type of your own says so. Unless you set the worker count yourself, crocket raises the worker count to the pool's `size`, the same way it does for the database pool below.
+
+`Options` is the third constructor argument.
+
+| Field | Default | Meaning |
+|---|---|---|
+| `busy_code` | `db.busy` | Code on the 503 |
+| `max_wait` | 5 s | Cap on the wait, even when the deadline is later |
+| `ready_wait` | 250 ms | Budget for the `/readyz` checkout |
+| `health` | none | `bool(T&)`, run by `ready()` after a checkout |
 
 ## Databases
 
@@ -630,7 +756,7 @@ Reflection reads the struct while compiling.
 
 `db.find`, `insert`, `update`, and `erase` build their SQL at compile time. Filters name columns with member pointers (`db.where(&Hero::mentor, "Bruce Wayne")`), so a typo does not compile. `db.sql` and `db.exec` are the escape hatches. A unique violation on insert is 409 `db.conflict`.
 
-`db::Pool` opens `pool_size` connections (default 8) when it is constructed and throws if it cannot, so a database that is down at startup stops the process. After that, `GET /readyz` runs `select 1` and returns 503 while the check fails or while the server is draining. A handler that cannot check out a connection gets 503 `db.busy`.
+`db::Pool` opens `pool_size` connections (default 8) when it is constructed and throws if it cannot, so a database that is down at startup stops the process. Its `max_wait` is `pool_wait` (5 seconds), and its `health` check is `select 1`. After startup, `GET /readyz` runs that check and returns 503 while it fails or while the server is draining. A handler that cannot check out a connection gets 503 `db.busy`.
 
 A query blocks the worker running its handler. Unless you set the worker count yourself, crocket raises it to the pool size. With `CROCKET_DATABASE_POOL_SIZE=16` on a 4-core machine you get 16 workers, not 4. Idle workers sleep. Each extra thread costs about 8 MB of virtual stack, not resident memory, and no CPU while idle. The worker count is capped at 1,024. A count you set yourself is used as is, even when it is smaller than the pool.
 
@@ -906,6 +1032,8 @@ Every resource a client can make the server hold has a bound. Past it, the reque
 | `timeouts.drain` | 10 s | In-flight requests are dropped after this |
 
 `max_connections_per_ip` is off by default because, behind a load balancer, every connection comes from the balancer. Set it when clients connect directly. h2o also closes a connection that takes more than 10 seconds to send its headers, or that sits idle on HTTP/2 for 10 seconds (GOAWAY).
+
+How a handler sees `timeouts.request`, and how the 504 is labeled, is in [Requests](/guide/v0.5/requests/#deadlines).
 
 ## JSON
 

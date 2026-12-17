@@ -12,9 +12,9 @@ The current release is @release@. GCC 16.2+ on Linux is the supported compiler. 
 - [Quickstart](https://crocket.dev/guide/v0.5/quickstart/): Build a hello route against the @release@ tag.
 - [Getting started](https://crocket.dev/guide/v0.5/getting-started/): Compiler support, GCC 16.2+ on Linux with `-freflection`, Docker, and the hello image.
 - [Overview](https://crocket.dev/guide/v0.5/overview/): How a request becomes a response.
-- [Requests](https://crocket.dev/guide/v0.5/requests/): Path captures, query strings, JSON bodies, headers, and auth.
-- [Responses](https://crocket.dev/guide/v0.5/responses/): Status wrappers, JSON, static files, and cache headers.
-- [State](https://crocket.dev/guide/v0.5/state/): Values you manage on the app, including the optional Postgres library.
+- [Requests](https://crocket.dev/guide/v0.5/requests/): Path captures, query strings, JSON bodies, headers, auth, and deadlines.
+- [Responses](https://crocket.dev/guide/v0.5/responses/): Status wrappers, JSON, and static-file options.
+- [State](https://crocket.dev/guide/v0.5/state/): Managed values, `Pool<T>`, and the optional Postgres and HTTP client libraries.
 - [Fairings](https://crocket.dev/guide/v0.5/fairings/): Hooks that run around every request, including logging and shields.
 - [Testing](https://crocket.dev/guide/v0.5/testing/): LocalClient drives the real pipeline in-process.
 - [Configuration](https://crocket.dev/guide/v0.5/configuration/): The Config object, timeouts, proxies, and TLS.

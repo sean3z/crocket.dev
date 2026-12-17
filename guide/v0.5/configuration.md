@@ -43,6 +43,8 @@ Every resource a client can make the server hold has a bound. Past it, the reque
 
 `max_connections_per_ip` is off by default because, behind a load balancer, every connection comes from the balancer. Set it when clients connect directly. h2o also closes a connection that takes more than 10 seconds to send its headers, or that sits idle on HTTP/2 for 10 seconds (GOAWAY).
 
+How a handler sees `timeouts.request`, and how the 504 is labeled, is in [Requests](/guide/v0.5/requests/#deadlines).
+
 ## JSON
 
 | Option | Default | Effect |

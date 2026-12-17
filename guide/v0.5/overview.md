@@ -79,7 +79,7 @@ Adaptive placement is on by default. A plain route moves onto the event loops af
 
 A handler on the event loop skips the handoff to a worker and back, so it's the fastest kind. While a `Task` waits on a `co_await`, the loop keeps serving other connections. The cost is that blocking a loop stalls every connection on it, which is why a `Task` must await instead of block. A task that holds its loop for more than 10 ms is named once in a `warn` log line, so a synchronous call that slipped in gets found.
 
-Adaptive placement gives plain functions the same speedup without rewriting them as `Task`. Both moves are logged, and a route that takes `State<Pool<T>>` never moves, because a pool checkout is quick until the pool runs dry.
+Adaptive placement gives plain functions the same speedup without rewriting them as `Task`. Both moves are logged, and a route that takes `State<Pool<T>>` never moves, because a [pool](/guide/v0.5/state/#pools) checkout is quick until the pool runs dry.
 
 ## When things fail
 
