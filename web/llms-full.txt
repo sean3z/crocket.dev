@@ -525,7 +525,7 @@ auto main() -> int {
 }
 ```
 
-`block` ignores the deadline. The client still gets 504 `deadline.exceeded` when the timer fires, and the worker stays busy until `block` returns. `slow` polls `expired()` and returns once the request is canceled, which frees the worker. `nap` waits with `sleep_for`. That wait ends early on the same token, and the task checks `expired()` afterwards. `callback<T>` waits until `resolve` is called. It throws if every `Resolve` is destroyed without a value.
+`block` ignores the deadline. The client still gets 504 `deadline.exceeded` when the timer fires, and the worker stays busy until `block` returns. `slow` polls `expired()` and returns once the request is canceled, which frees the worker. `nap` waits with `sleep_for`. That wait ends early on the same token, and the task checks `expired()` afterwards.
 
 The 504 body is the usual problem document, with `code` `deadline.exceeded`. It goes out while the handler may still be running. The handler's later return is discarded. That return still passes through `on_response`, so the request id is on two log lines: the 504, and the outcome that was discarded. A worker still inside the handler after the deadline counts in `crocket_workers_stuck`. When the handler returns, a warning names the route and how late it was.
 
