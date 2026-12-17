@@ -9,7 +9,7 @@ With TLS on, it reloads the certificate and key on SIGHUP and when either file c
 Published images:
 
 - `ghcr.io/sean3z/crocket-hello`, tagged `:@release@`, `:0.5`, and `:stable` for the stable release, and `:latest` for `main`. Pin `:@release@` in anything you deploy. The tags are signed with Sigstore.
-- `ghcr.io/sean3z/crocket-toolchain:gcc-16.2`, Ubuntu 26.04 with GCC 16.2. `:gcc-16.2-pg` adds libpqxx built with that GCC.
+- `ghcr.io/sean3z/crocket-toolchain:gcc-16.2` and `:gcc-16.2-pg` are the same image: Ubuntu 26.04 with GCC 16.2 and libpqxx built with that GCC.
 
 A Dockerfile for the [quickstart](/guide/v0.5/quickstart/) app, in the toolchain image so GCC 16.2's `libstdc++` is there at run time:
 

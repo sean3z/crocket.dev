@@ -57,6 +57,85 @@ The default policy blocks a browser page from loading its own scripts and styles
 
 `CROCKET_METRICS_LABELS` adds labels. A Kubernetes Service named `crocket` injects `CROCKET_PORT=tcp://...`, which crocket refuses to start with. Set `enableServiceLinks: false`, or name the Service something else.
 
+## Logging
+
+`log::debug`, `log::info`, `log::warn`, and `log::error` write structured lines from anywhere: a handler, code it calls, a fairing, or outside any request.
+
+```cpp
+#include <crocket/crocket.hpp>
+
+#include <cstdint>
+#include <string>
+#include <thread>
+
+using namespace crocket;
+
+namespace api {
+
+struct Order {
+  std::int64_t id;
+  std::string plan;
+};
+
+[[= http::post("/orders")]]
+auto create(Json<Order> body) -> Order {
+  log::info("created order {order_id} on plan {plan}", body->id, body->plan);
+  auto ctx = log::context();
+  std::thread([ctx, plan = body->plan] {
+    log::Scope scope{ctx};
+    log::info("queued welcome email for plan {plan}", plan);
+  }).detach();
+  return *body;
+}
+
+}  // namespace api
+
+auto main() -> int {
+  return build(Config::from_env())
+      .attach(Logger{})
+      .mount("/", reflect_routes<^^api>())
+      .launch();
+}
+```
+
+By default, the first line comes out as JSON:
+
+```json
+{"ts":"2026-12-16T14:03:07.250Z","level":"info","msg":"created order 42 on plan pro",
+ "request_id":"5f0c…","trace_id":"4bf92f35…","route":"/orders","handler":"api::create",
+ "order_id":42,"plan":"pro"}
+```
+
+Each `{name}` is a field as well as part of the message. Arguments can be anything JSON can encode, structs included. A placeholder count that doesn't match the arguments, a repeated name, or a name crocket writes itself (`ts`, `level`, `msg`, `request_id`, `trace_id`, `route`, `handler`, `subject`) is a compile error. Write `{{` and `}}` for literal braces.
+
+While crocket runs a handler and its fairings, every line carries that request's id, trace id (from a W3C `traceparent` header), route, handler, and authenticated subject, at any depth of the call stack. Outside a request, lines carry none of these and go to the last app that ignited. A thread the handler starts doesn't inherit the context. Copy it with `log::context()`, then make it current on that thread with a `log::Scope`, which lasts until the scope ends.
+
+A field whose name contains `password`, `secret`, `token`, `authorization`, `cookie`, or `api_key` is written as `"[redacted]"`, in the message too and inside structs. Case doesn't matter, and `-` and `_` count as the same character. A secret logged under some other name, such as `{value}`, isn't scanned. The header scrubbing described under [Logger](#cors-logs-and-metrics) applies to these lines too.
+
+Lines are written by a background thread, so a slow terminal or log shipper never holds up a request. Under load it collects lines in batches, about a millisecond apart, and writes them in the order they were logged across all threads. `LocalClient` waits until the log lines are written before `dispatch()` returns, and `app.flush_logs()` waits for everything logged so far.
+
+In the dev profile, lines are readable text instead of JSON: `14:03:07.250 INFO  created order 42 on plan pro [5f0c…]`.
+
+`Config::log` controls the rest:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `level` | `info` (`debug` in dev) | Lines below it are skipped, request lines included. Successful requests are logged at `info`, 4xx at `warn`, 5xx at `error`. Env: `CROCKET_LOG_LEVEL` |
+| `sample` | `1.0` | Share of `Logger` request lines kept for responses below 400, chosen by request id, so the same request is kept on every instance. Errors are always kept, and so are requests slower than `slow`. Env: `CROCKET_LOG_SAMPLE` |
+| `slow` | 500 ms | With `sample` below 1, a request that takes at least this long is logged whatever the sample decides. `0` turns that off. Env: `CROCKET_LOG_SLOW` |
+| `redact` | `password`, `secret`, `token`, `authorization`, `cookie`, `api_key` | Field names written as `"[redacted]"` |
+| `buffer` | 10,000 | Lines waiting for the writer. Env: `CROCKET_LOG_BUFFER` |
+| `when_full` | `drop` | `drop` discards new lines while the buffer is full, then writes a warning with the count and adds it to `crocket_log_lines_dropped_total`. `block` makes the logging thread wait instead |
+| `sink` | stderr | Called on the writer thread with each line, for example to ship it somewhere else |
+
+```cpp
+Config cfg = Config::from_env();
+cfg.log.level = log::Level::debug;
+cfg.log.sample = 0.1;
+cfg.log.redact = {"password", "card"};
+cfg.log.when_full = log::WhenFull::block;
+```
+
 ## Health checks
 
 Every app gets two built-in routes.
