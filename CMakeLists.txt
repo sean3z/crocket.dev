@@ -41,14 +41,15 @@ set(HASHED_HTML
   "${CMAKE_CURRENT_SOURCE_DIR}/src/hashed/404.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/hashed/teapot.html"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/hashed/ai/index.html"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/hashed/benchmarks/index.html")
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/hashed/benchmarks/index.html"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/hashed/production-readiness/index.html")
 set(SITE_META
   "${CMAKE_CURRENT_SOURCE_DIR}/web/robots.txt"
   "${CMAKE_CURRENT_SOURCE_DIR}/web/sitemap.xml")
 set(OG_PNG "${CMAKE_CURRENT_SOURCE_DIR}/web/og.png")
 add_custom_command(
     OUTPUT "${GUIDE_CPP}" "${LLMS_FULL}" "${HASHED_LLMS}" ${HASHED_HTML} ${SITE_META}
-    COMMAND bash -c "python3 tools/build_guide.py || { test -s web/llms-full.txt && test -s src/guide_assets.cpp && test -s src/hashed/llms.txt && test -s src/hashed/index.html && test -s src/hashed/404.html && test -s src/hashed/teapot.html && test -s src/hashed/ai/index.html && test -s src/hashed/benchmarks/index.html && test -s web/robots.txt && test -s web/sitemap.xml; }"
+    COMMAND bash -c "python3 tools/build_guide.py || { test -s web/llms-full.txt && test -s src/guide_assets.cpp && test -s src/hashed/llms.txt && test -s src/hashed/index.html && test -s src/hashed/404.html && test -s src/hashed/teapot.html && test -s src/hashed/ai/index.html && test -s src/hashed/benchmarks/index.html && test -s src/hashed/production-readiness/index.html && test -s web/robots.txt && test -s web/sitemap.xml; }"
     DEPENDS
       "${CMAKE_CURRENT_SOURCE_DIR}/VERSION"
       "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_guide.py"
@@ -64,6 +65,7 @@ add_custom_command(
       "${CMAKE_CURRENT_SOURCE_DIR}/web/benchmarks/bench.css"
       "${CMAKE_CURRENT_SOURCE_DIR}/web/benchmarks/render.js"
       "${CMAKE_CURRENT_SOURCE_DIR}/web/benchmarks/data.json"
+      "${CMAKE_CURRENT_SOURCE_DIR}/pages/production-readiness.md"
       "${OG_PNG}"
       "${CMAKE_CURRENT_SOURCE_DIR}/data/parity-sizes.json"
       "${CMAKE_CURRENT_SOURCE_DIR}/data/benchmarks.json"
