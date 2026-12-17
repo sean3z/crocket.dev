@@ -98,7 +98,7 @@ auto main() -> int {
 }
 ```
 
-In the release profile, the first line comes out as JSON:
+By default, the first line comes out as JSON:
 
 ```json
 {"ts":"2026-12-16T14:03:07.250Z","level":"info","msg":"created order 42 on plan pro",
