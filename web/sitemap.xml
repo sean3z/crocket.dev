@@ -2,19 +2,19 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://crocket.dev/</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/ai/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/benchmarks/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/production-readiness/</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/</loc>
@@ -30,23 +30,23 @@
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/overview/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/requests/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/responses/</loc>
-    <lastmod>2026-11-23</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/state/</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/fairings/</loc>
-    <lastmod>2026-11-24</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/testing/</loc>
@@ -54,7 +54,7 @@
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/configuration/</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/openapi/</loc>
@@ -66,7 +66,7 @@
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/deploying/</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-17</lastmod>
   </url>
   <url>
     <loc>https://crocket.dev/guide/v0.5/scaling/</loc>

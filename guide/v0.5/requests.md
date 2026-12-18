@@ -185,3 +185,62 @@ The default algorithms are RS256, ES256, and EdDSA. `none` is rejected. HS256, H
 `/readyz` stays not ready until the first JWKS document has loaded. A later failed refresh keeps the keys already in memory. There is no introspection, so a token revoked at the issuer stays accepted until it expires. Verified tokens are cached on each worker until `exp` (1,024 entries).
 
 `CROCKET_AUTH=ON` fails configure when the client is off. With both options left on `AUTO`, turning the client off turns auth off.
+
+## Deadlines
+
+Every request has a deadline, `timeouts.request`. The default is 30 seconds (`CROCKET_REQUEST_TIMEOUT`). The dev profile uses an hour. The clock starts when the request arrives. A gRPC `grpc-timeout` header can only shorten it. See [gRPC](/guide/v0.5/grpc/#errors-and-deadlines).
+
+`Deadline` is an extractor, so a handler takes it as a parameter. It never fails. `at` is the absolute time. `stop` is a `std::stop_token`. The token fires when the deadline passes, when the client disconnects (an HTTP/2 stream reset included), or during shutdown for a request that is still open. `expired()` is true when the token has fired or `at` is already past. `remaining()` is the time left, or zero.
+
+The example sets the deadline to 200 ms so these routes hit it. `CROCKET_REQUEST_TIMEOUT` is the same setting.
+
+```cpp
+#include <crocket/crocket.hpp>
+
+#include <chrono>
+#include <string>
+#include <thread>
+
+using namespace crocket;
+using namespace std::chrono_literals;
+
+namespace api {
+
+[[= http::get("/block")]]
+auto block() -> std::string {
+  std::this_thread::sleep_for(2s);
+  return "finished\n";
+}
+
+[[= http::get("/slow")]]
+auto slow(Deadline d) -> std::string {
+  while (!d.expired()) std::this_thread::sleep_for(10ms);
+  return "stopped\n";
+}
+
+[[= http::get("/nap")]]
+auto nap(Deadline d) -> Task<std::string> {
+  co_await sleep_for(1s);
+  co_return d.expired() ? std::string("canceled\n") : std::string("napped\n");
+}
+
+}  // namespace api
+
+auto main() -> int {
+  Config cfg = Config::from_env();
+  cfg.timeouts.request = 200ms;
+  return build(cfg)
+      .mount("/", reflect_routes<^^api>())
+      .launch();
+}
+```
+
+`block` ignores the deadline. The client still gets 504 `deadline.exceeded` when the timer fires, and the worker stays busy until `block` returns. `slow` polls `expired()` and returns once the request is canceled, which frees the worker. `nap` waits with `sleep_for`. That wait ends early on the same token, and the task checks `expired()` afterwards.
+
+The 504 body is the usual problem document, with `code` `deadline.exceeded`. It goes out while the handler may still be running. The handler's later return is discarded. That return still passes through `on_response`, so the request id is on two log lines: the 504, and the outcome that was discarded. A worker still inside the handler after the deadline counts in `crocket_workers_stuck`. When the handler returns, a warning names the route and how late it was.
+
+The 504 is labeled with the route the request was headed for, including one answered before routing finished. `crocket_http_requests_total` counts it under that route template and status `504`. A path that matches no route is labeled `route="<unmatched>"`.
+
+A request still waiting for a worker when its deadline passes, or when its client goes away, is dropped there. Its handler never runs. `crocket_requests_abandoned_total` counts those.
+
+`Pool::checkout` waits on the same token, until the deadline or `max_wait`, whichever is sooner. See [Pools](/guide/v0.5/state/#pools).
